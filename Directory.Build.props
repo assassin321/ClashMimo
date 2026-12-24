@@ -11,7 +11,7 @@
   <PropertyGroup>
     <AppName>ClashMimo</AppName>
     <AppDisplayName>ClashMimo</AppDisplayName>
-    <AppVersion>2.0.35</AppVersion>
+    <AppVersion>2.0.36</AppVersion>
     <AppPipePrefix>ClashMimo</AppPipePrefix>
   </PropertyGroup>
 
