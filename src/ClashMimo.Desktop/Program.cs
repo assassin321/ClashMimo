@@ -2,55 +2,54 @@ using System.Text;
 using ClashMimo.Application.Diagnostics;
 using ClashMimo.Desktop.Services;
 using ClashMimo.Infrastructure.Diagnostics;
-using ClashMimo.Infrastructure.Settings;
 
 namespace ClashMimo.Desktop;
 
 internal static class Program
 {
-    internal static bool ShowWindowOnStart { get; private set; }
-    internal static SingleInstanceService? SingleInstance { get; private set; }
-#if DEBUG
-    internal static bool LaunchWithoutFocus { get; private set; }
-#endif
-
     [STAThread]
     public static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
-        var isSilent = args.Contains("--silent-start", StringComparer.Ordinal);
-#if DEBUG
-        LaunchWithoutFocus = args.Contains("--no-focus", StringComparer.Ordinal);
-#endif
-        using var singleInstance = new SingleInstanceService();
-        if (!singleInstance.OwnsInstance)
+        var launch = DesktopLaunchArguments.Parse(args);
+        if (launch is null)
         {
-            // Avalonia 必须使用入口 STA 线程；同步等待仅限第二个进程的激活请求。
-#if DEBUG
-            if (LaunchWithoutFocus) return 0;
-#endif
-            return isSilent ? 0 : SingleInstanceService.ActivateExistingAsync().GetAwaiter().GetResult();
+            return 0;
         }
 
-        AppLogger.Configure(new CapturedAppLogger(DesktopApplicationLayout.RunningLogFilePath));
-        DependencyDirectoryService.Configure();
-        DesktopCoreAssets.Deploy();
-        var forceShow = args.Contains("--show-ui", StringComparer.Ordinal);
-        ShowWindowOnStart = !isSilent && (forceShow
-            || !new JsonAppSettingsStore(new DesktopPlatformDirectories()).Load().IsSilentStartEnabled);
-        SingleInstance = singleInstance;
+        using var traySession = new DesktopTraySession();
         try
         {
-            AppRuntime.Run(args.Where(argument => argument is not "--silent-start" and not "--show-ui"
-#if DEBUG
-                and not "--no-focus"
-#endif
-            ).ToArray());
-            return 0;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            // Avalonia 必须继续使用入口 STA 线程，因此只在进程边界同步等待托盘授权。
+            traySession.RegisterAsync(launch.TraySessionToken, timeout.Token).GetAwaiter().GetResult();
+            if (!traySession.CanExitToBackground)
+            {
+                return 1;
+            }
+        }
+        catch
+        {
+            return 1;
+        }
+
+        ConfigureUiProcess();
+        DesktopLaunchContext.TraySession = traySession;
+        try
+        {
+            AppRuntime.RunUi(launch.AvaloniaArguments);
         }
         finally
         {
-            SingleInstance = null;
+            DesktopLaunchContext.TraySession = null;
         }
+
+        return 0;
+    }
+
+    private static void ConfigureUiProcess()
+    {
+        AppLogger.Configure(new CapturedAppLogger(DesktopApplicationLayout.RunningLogFilePath));
+        DependencyDirectoryService.Configure();
     }
 }

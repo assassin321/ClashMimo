@@ -1,85 +1,37 @@
 #if DEBUG
 using System.Diagnostics;
 using System.Globalization;
-using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input.Platform;
+using Avalonia.Media;
 using Avalonia.VisualTree;
-using ClashMimo.Application.Runtime;
 
 namespace ClashMimo.Desktop.Debug;
 
 internal static partial class DebugCommands
 {
-    private static WindowAppearanceProbe? _appearanceProbe;
-
     private static bool IsAppCommand(string command)
     {
         return string.Equals(command, "screenshot.take", StringComparison.OrdinalIgnoreCase)
             || string.Equals(command, "clipboard.read", StringComparison.OrdinalIgnoreCase)
             || string.Equals(command, "toast.state", StringComparison.OrdinalIgnoreCase)
             || string.Equals(command, "app.memory", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(command, "app.status", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(command, "app.power-state", StringComparison.OrdinalIgnoreCase)
-            || command.StartsWith("app.power-event ", StringComparison.OrdinalIgnoreCase)
             || string.Equals(command, "app.quit", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(command, "app.request-quit", StringComparison.OrdinalIgnoreCase)
             || string.Equals(command, "window.state", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(command, "window.minimize", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(command, "window.maximize", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(command, "window.restore", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(command, "window.appearance", StringComparison.OrdinalIgnoreCase)
             || string.Equals(command, "window.close", StringComparison.OrdinalIgnoreCase)
             || string.Equals(command, "window.show", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(command, "window.appearance.state", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(command, "window.appearance.stop", StringComparison.OrdinalIgnoreCase)
-            || command.StartsWith("window.appearance.probe ", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(command, "window.reopen", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(command, "window.minimize", StringComparison.OrdinalIgnoreCase)
             || command.StartsWith("window.move ", StringComparison.OrdinalIgnoreCase)
             || command.StartsWith("window.resize ", StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task<string?> ExecuteAppCommandAsync(MainWindow window, string command)
     {
-        if (string.Equals(command, "app.power-state", StringComparison.OrdinalIgnoreCase))
-        {
-            return PowerStateText();
-        }
-
-        if (command.StartsWith("app.power-event ", StringComparison.OrdinalIgnoreCase))
-        {
-            var kind = command["app.power-event ".Length..].Trim().ToLowerInvariant() switch
-            {
-                "suspend" => SystemPowerEventKind.Suspend,
-                "resume" => SystemPowerEventKind.Resume,
-                _ => throw new InvalidOperationException("Power event must be suspend or resume"),
-            };
-            await ((App)Avalonia.Application.Current!).InjectPowerEventAsync(kind);
-            return PowerStateText();
-        }
-
-        if (string.Equals(command, "window.appearance.state", StringComparison.OrdinalIgnoreCase))
-        {
-            return JsonSerializer.Serialize(WindowAppearanceProbe.Capture(window));
-        }
-
-        if (string.Equals(command, "window.appearance.stop", StringComparison.OrdinalIgnoreCase))
-        {
-            return _appearanceProbe?.Stop() ?? throw new InvalidOperationException("No appearance probe has started");
-        }
-
-        if (command.StartsWith("window.appearance.probe ", StringComparison.OrdinalIgnoreCase))
-        {
-            if (!int.TryParse(command["window.appearance.probe ".Length..], out var durationMs)
-                || durationMs is < 200 or > 300_000)
-            {
-                throw new InvalidOperationException("Appearance probe duration must be 200..300000 ms");
-            }
-
-            _appearanceProbe?.Stop("replaced");
-            _appearanceProbe = new WindowAppearanceProbe(window, durationMs);
-            return "started";
-        }
-
         if (string.Equals(command, "screenshot.take", StringComparison.OrdinalIgnoreCase))
         {
             WindowScreenshot.Save(window);
@@ -104,33 +56,43 @@ internal static partial class DebugCommands
 
         if (string.Equals(command, "app.quit", StringComparison.OrdinalIgnoreCase))
         {
-            var desktop = (IClassicDesktopStyleApplicationLifetime)Avalonia.Application.Current!.ApplicationLifetime!;
+            window.RequestShutdown();
+            return null;
+        }
+
+        if (string.Equals(command, "app.request-quit", StringComparison.OrdinalIgnoreCase))
+        {
+            var desktop = Avalonia.Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime
+                ?? throw new InvalidOperationException("Desktop application lifetime is not available");
             desktop.TryShutdown();
             return null;
         }
 
-        if (string.Equals(command, "window.state", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(command, "app.status", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(command, "window.state", StringComparison.OrdinalIgnoreCase))
         {
             return WindowStateText(window);
+        }
+
+        if (string.Equals(command, "window.appearance", StringComparison.OrdinalIgnoreCase))
+        {
+            return WindowAppearanceStateText(window);
+        }
+
+        if (string.Equals(command, "window.reopen", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!OperatingSystem.IsMacOS())
+            {
+                throw new PlatformNotSupportedException("Dock reopen is only available on macOS");
+            }
+
+            MacOSApplicationDebugActions.Reopen(window.IsVisible && window.WindowState != WindowState.Minimized);
+            return "source=macos-application-delegate";
         }
 
         if (string.Equals(command, "window.minimize", StringComparison.OrdinalIgnoreCase))
         {
-            window.DebugFocus.SetState(WindowState.Minimized);
-            return WindowStateText(window);
-        }
-
-        if (string.Equals(command, "window.maximize", StringComparison.OrdinalIgnoreCase))
-        {
-            window.DebugFocus.SetState(WindowState.Maximized);
-            return WindowStateText(window);
-        }
-
-        if (string.Equals(command, "window.restore", StringComparison.OrdinalIgnoreCase))
-        {
-            window.DebugFocus.SetState(WindowState.Normal);
-            return WindowStateText(window);
+            window.WindowState = WindowState.Minimized;
+            return null;
         }
 
         if (command.StartsWith("window.move ", StringComparison.OrdinalIgnoreCase))
@@ -153,7 +115,13 @@ internal static partial class DebugCommands
 
         if (string.Equals(command, "window.show", StringComparison.OrdinalIgnoreCase))
         {
-            window.DebugFocus.Show();
+            var wasMinimized = window.WindowState == WindowState.Minimized;
+            window.Show();
+            if (wasMinimized)
+            {
+                window.WindowState = WindowState.Normal;
+            }
+            window.Activate();
             return null;
         }
 
@@ -168,8 +136,6 @@ internal static partial class DebugCommands
         return string.Join(
             ';',
             $"visible={window.IsVisible.ToString().ToLowerInvariant()}",
-            $"active={window.IsActive.ToString().ToLowerInvariant()}",
-            $"focus_mode={window.DebugFocus.Mode}",
             $"state={window.WindowState}",
             $"x={window.Position.X}",
             $"y={window.Position.Y}",
@@ -182,14 +148,30 @@ internal static partial class DebugCommands
             $"screenHeight={workingArea?.Height.ToString(CultureInfo.InvariantCulture) ?? string.Empty}");
     }
 
-    private static string PowerStateText()
+    private static string WindowAppearanceStateText(MainWindow window)
     {
-        var app = (App)Avalonia.Application.Current!;
-        return JsonSerializer.Serialize(new
+        var viewModel = RequireViewModel(window);
+        return string.Join(
+            ';',
+            $"active={Bool(window.IsActive)}",
+            $"visible={Bool(window.IsVisible)}",
+            $"theme={window.ActualThemeVariant}",
+            $"windowEffect={viewModel.Theme.SelectedWindowEffect}",
+            $"root={BrushColorText(window.Background)}",
+            $"surface={BrushColorText(window.FindResource("AppSurfaceBrush"))}",
+            $"card={BrushColorText(window.FindResource("AppCardBrush"))}",
+            $"settingsGroup={BrushColorText(window.FindResource("AppSettingsGroupBrush"))}");
+    }
+
+    private static string BrushColorText(object? brush)
+    {
+        if (brush is not ISolidColorBrush solidBrush)
         {
-            PowerRecovery = app.PowerRecoverySnapshot,
-            app.PowerMonitorStatus,
-        });
+            throw new InvalidOperationException("Window appearance resource is not a solid color brush");
+        }
+
+        var color = solidBrush.Color;
+        return $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}";
     }
 
     private static string MemoryStateText(MainWindow window)
@@ -200,7 +182,6 @@ internal static partial class DebugCommands
         var controls = window.GetVisualDescendants().OfType<Control>().Count() + 1;
         return string.Join(
             ';',
-            $"pid={process.Id}",
             $"private_mb={ToMegabytes(process.PrivateMemorySize64)}",
             $"working_set_mb={ToMegabytes(process.WorkingSet64)}",
             $"managed_mb={ToMegabytes(GC.GetTotalMemory(false))}",
@@ -222,7 +203,7 @@ internal static partial class DebugCommands
             throw new InvalidOperationException("Window move arguments must be x y");
         }
 
-        window.DebugFocus.Move(x, y);
+        window.Position = new PixelPoint(x, y);
     }
 
     // 目标尺寸小于 MinWidth/MinHeight 时窗口停在下限，用于验证最小宽度下的布局。
@@ -233,14 +214,15 @@ internal static partial class DebugCommands
             || !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var width)
             || !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var height)
             || width <= 0
-            || height <= 0
-            || !double.IsFinite(width)
-            || !double.IsFinite(height))
+            || height <= 0)
         {
             throw new InvalidOperationException("Window resize arguments must be width height");
         }
 
-        window.DebugFocus.Resize(width, height);
+        window.WindowState = WindowState.Normal;
+        window.Width = width;
+        window.Height = height;
+        window.UpdateLayout();
     }
 }
 #endif

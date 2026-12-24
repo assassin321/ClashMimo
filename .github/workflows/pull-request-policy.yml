@@ -26,12 +26,12 @@ jobs:
             echo 'Pull request targets beta.'
             exit 0
           fi
-          if [ "${BASE_BRANCH}" = "main" ] \
-            && [ "${ACTOR}" = "assassin321" ] \
+          if [ "${BASE_BRANCH}" = "stable" ] \
+            && [ "${ACTOR}" = "Kindness-Kismet" ] \
             && [ "${HEAD_BRANCH}" = "beta" ] \
             && [ "${HEAD_REPOSITORY}" = "${REPOSITORY}" ]; then
-            echo 'Owner promotion from beta to main.'
+            echo 'Owner promotion from beta to stable.'
             exit 0
           fi
-          echo '::error::Pull requests must target beta. Only assassin321 may promote beta directly to main.'
+          echo '::error::Pull requests must target beta. Only Kindness-Kismet may promote beta directly to stable.'
           exit 1

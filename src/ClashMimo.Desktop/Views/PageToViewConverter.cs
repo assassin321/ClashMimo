@@ -28,7 +28,12 @@ public sealed class PageToViewConverter : IValueConverter
         return GetOrCreateView(page);
     }
 
-    public void ClearCache() => _views.Clear();
+    public int ClearCache()
+    {
+        var count = _views.Count;
+        _views.Clear();
+        return count;
+    }
 
     public Control GetOrCreateView(NavigationPage page)
     {

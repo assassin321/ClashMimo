@@ -3,7 +3,7 @@
     <ProjectReference Include="..\ClashMimo.Application\ClashMimo.Application.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="$(AppName)" />
+    <InternalsVisibleTo Include="$(AppName)_ui" />
     <InternalsVisibleTo Include="ClashMimo.Tests" />
   </ItemGroup>
   <ItemGroup>

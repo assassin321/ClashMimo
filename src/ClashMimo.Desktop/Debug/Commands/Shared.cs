@@ -14,7 +14,7 @@ internal static partial class DebugCommands
 {
     private static void ActivateControl(MainWindow window, Control control)
     {
-        if (!window.DebugFocus.IsNoFocus) window.Activate();
+        window.Activate();
         control.Focus();
     }
 

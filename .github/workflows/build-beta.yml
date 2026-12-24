@@ -219,9 +219,6 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Install Python build dependencies
-        run: python -m pip install -r scripts/requirements-build.txt
-
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -342,13 +339,13 @@ jobs:
           # 先归档应用包，保留可执行权限并排除资源分叉、扩展属性与隔离标记。
           ditto -c -k --keepParent --norsrc --noextattr --noqtn \
             "build/packages/${APP_DISPLAY_NAME}.app" \
-            "build/packages/clashmimo-v${APP_VERSION}-${TARGET_PLATFORM}.app.zip"
-          unzip -tq "build/packages/clashmimo-v${APP_VERSION}-${TARGET_PLATFORM}.app.zip"
+            "build/packages/ClashMimo-v${APP_VERSION}-${TARGET_PLATFORM}.app.zip"
+          unzip -tq "build/packages/ClashMimo-v${APP_VERSION}-${TARGET_PLATFORM}.app.zip"
 
       - name: Upload beta artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: clashmimo-beta-${{ matrix.platform }}
+          name: ClashMimo-beta-${{ matrix.platform }}
           path: |
             build/*.zip
             build/packages/*

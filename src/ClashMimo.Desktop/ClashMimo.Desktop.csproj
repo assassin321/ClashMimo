@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <AssemblyName>$(AppName)</AssemblyName>
+    <AssemblyName>$(AppName)_ui</AssemblyName>
     <Version>$(AppVersion)</Version>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <HotAvaloniaAutoEnable>false</HotAvaloniaAutoEnable>
@@ -20,13 +20,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="12.1.4" />
-    <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
-    <PackageReference Include="Avalonia.Desktop" Version="12.1.4" />
-    <PackageReference Include="Avalonia.Markup.Xaml.Loader" Version="12.1.4" PrivateAssets="All" Publish="True" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.4" />
+    <PackageReference Include="Avalonia" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Markup.Xaml.Loader" Version="12.1.2" PrivateAssets="All" Publish="True" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.2" />
     <PackageReference Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
-    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.1.4" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.1.2" />
     <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
     <PackageReference Include="HotAvalonia" Version="3.1.5" PrivateAssets="All" Publish="True" Condition="'$(Configuration)' == 'Debug'" />
     <PackageReference Include="Fody" Version="6.9.3" PrivateAssets="All" Condition="'$(Configuration)' == 'Debug'" />
@@ -44,17 +43,14 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\fonts\GoogleSans-Regular.ttf" />
-    <AvaloniaResource Include="Assets\fonts\NotoSansSC-Thin.ttf" />
-    <!-- 侧栏复用现有 PNG，所有桌面平台共用同一资源 URI。 -->
-    <AvaloniaResource Include="Assets\linux\app_icon.png" />
+    <AvaloniaResource Include="Assets\fonts\**" />
   </ItemGroup>
 
   <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('win'))">
     <AvaloniaResource Include="Assets\win\**" />
   </ItemGroup>
   <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('linux'))">
-    <AvaloniaResource Include="Assets\linux\**" Exclude="Assets\linux\app_icon.png" />
+    <AvaloniaResource Include="Assets\linux\**" />
   </ItemGroup>
   <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('osx'))">
     <AvaloniaResource Include="Assets\macos\**" />

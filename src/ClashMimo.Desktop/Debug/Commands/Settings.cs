@@ -676,6 +676,7 @@ internal static partial class DebugCommands
         [
             "silent-start",
             "minimize-to-tray",
+            "lightweight-mode",
             "tray-double-click",
             "lazy-mode",
             "titlebar-fps",

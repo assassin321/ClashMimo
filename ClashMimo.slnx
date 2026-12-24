@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="src/ClashMimo.Application/ClashMimo.Application.csproj" />
+  <Project Path="src/ClashMimo.Tray/ClashMimo.Tray.csproj" />
   <Project Path="src/ClashMimo.Domain/ClashMimo.Domain.csproj" />
   <Project Path="src/ClashMimo.Infrastructure/ClashMimo.Infrastructure.csproj" />
   <Project Path="src/ClashMimo.Native/ClashMimo.Native.csproj" />

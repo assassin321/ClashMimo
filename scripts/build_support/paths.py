@@ -2,6 +2,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DESKTOP_PROJECT = ROOT / "src" / "ClashMimo.Desktop" / "ClashMimo.Desktop.csproj"
+TRAY_PROJECT = ROOT / "src" / "ClashMimo.Tray" / "ClashMimo.Tray.csproj"
 BUILD_PROPS = ROOT / "Directory.Build.props"
 RUST_WORKSPACE = ROOT / "Cargo.toml"
 BUILD_DIR = ROOT / "build"

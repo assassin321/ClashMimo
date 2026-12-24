@@ -8,12 +8,10 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-using Avalonia.Rendering.Composition;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 #if DEBUG
 using HotAvalonia;
-using ClashMimo.Desktop.Debug;
 #endif
 using ClashMimo.Application.Diagnostics;
 using ClashMimo.Application.Platform;
@@ -37,7 +35,9 @@ public sealed partial class MainWindow : Window
     private readonly SystemAccentColorService _systemAccentColorService = new();
     private readonly BitmapCache _proxyPageBitmapCache = new() { SnapsToDevicePixels = true };
     private readonly Dictionary<AppNavigationPage, ContentControl> _pageHosts = new();
+    private readonly Dictionary<AppNavigationPage, Dictionary<string, Vector>> _pageScrollOffsets = new();
     private readonly DispatcherTimer _hiddenReleaseTimer;
+    private IReadOnlyDictionary<SettingsSubPage, Vector>? _settingsScrollOffsets;
     private bool _pageHostsReady;
     private ContentControl? _visiblePageHost;
     private ContentControl? _pendingPageHost;
@@ -45,16 +45,13 @@ public sealed partial class MainWindow : Window
     private AccentColorPickerView? _activeAccentPicker;
     private bool _isShutdownRequested;
     private bool _isShutdownPreparing;
+    private bool _shouldShutdownTray = true;
     private bool _hasOpened;
-    private bool _isHidePreparing;
-    private long _hideRequestVersion;
     private long _pageTransitionVersion;
     private long _pageLoadingShownAt;
 #if DEBUG
     private long _navigationDebugVersion;
     private long _hotReloadRecoveryVersion;
-    private bool _isFirstDebugShow = true;
-    internal DebugWindowFocus DebugFocus { get; }
 #endif
 
     public MainWindow()
@@ -69,10 +66,6 @@ public sealed partial class MainWindow : Window
         _hiddenReleaseTimer.Tick += OnHiddenReleaseTimerTick;
         InitializeComponent();
         ApplyPlatformWindowDecorations();
-#if DEBUG
-        DebugFocus = new DebugWindowFocus(this);
-        DebugFocus.SetMode(Program.LaunchWithoutFocus ? "no-focus" : "focus");
-#endif
         DataContextChanged += OnDataContextChanged;
         PropertyChanged += OnWindowPropertyChanged;
         Opened += OnOpened;
@@ -117,10 +110,6 @@ public sealed partial class MainWindow : Window
 
     private void OnDataContextChanged(object? sender, EventArgs args)
     {
-        if (_hibernatedShell is not null && _shellDataContextWasInherited)
-        {
-            _hibernatedShell.DataContext = DataContext;
-        }
         DetachViewModel();
 
         if (DataContext is MainWindowViewModel viewModel)
@@ -317,6 +306,7 @@ public sealed partial class MainWindow : Window
         ShowPageHost(host);
         _visiblePageHost = host;
         ActivatePageHost(host);
+        PreparePageLayout(page, host);
     }
 
     private void AnimatePageTransition(AppNavigationPage page)
@@ -435,6 +425,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        PreparePageLayout(_attachedViewModel!.CurrentPage, nextHost);
         SetPageLoadingVisible(false);
         _pendingPageHost = null;
         _visiblePageHost = nextHost;
@@ -625,15 +616,9 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            CancelHiddenRelease();
-            RestoreHiddenShell();
             _windowAppearanceService.Reapply();
             _systemAccentColorService.Reapply();
             RebuildNavigationViewsAfterHotReload();
-            if (!IsVisible)
-            {
-                _hiddenReleaseTimer.Start();
-            }
             AppLogger.Info("Hot reload recovered theme, accent color, and page view cache");
         }
         catch (Exception exception)
@@ -788,72 +773,36 @@ public sealed partial class MainWindow : Window
 
     public void RequestShutdown()
     {
-        if (_isShutdownRequested || _isShutdownPreparing) return;
-        CancelPendingHide();
-        AppLogger.Info("Application exit requested");
-        _isShutdownPreparing = true;
-        CancelHiddenRelease();
-        _ = PrepareAndShutdownAsync();
+        BeginShutdown(shouldShutdownTray: true);
+    }
+
+    internal void RequestUiShutdown()
+    {
+        BeginShutdown(shouldShutdownTray: false);
     }
 
     internal void HideToBackground()
     {
-        if (_isShutdownRequested || _isShutdownPreparing || _isHidePreparing || !IsVisible)
+        if (_isShutdownRequested || _isShutdownPreparing)
         {
             return;
         }
 
         _windowStateService.SaveNow();
-        if (WindowState == WindowState.Minimized
-            || !CaptionButtons.GetVisualDescendants().OfType<Button>().Any(button => button.IsPointerOver)
-            || ElementComposition.GetElementVisual(CaptionButtons) is not { } visual)
-        {
-            Hide();
-            return;
-        }
-
-        _isHidePreparing = true;
-        var version = ++_hideRequestVersion;
-        Classes.Add("preparing-hide");
-        _ = CompleteHideAsync(visual.Compositor, version);
-    }
-
-    public override void Show()
-    {
-        CancelPendingHide();
-#if DEBUG
-        if (_isFirstDebugShow)
-        {
-            _isFirstDebugShow = false;
-            DebugFocus.ShowInitial(base.Show);
-            return;
-        }
-#endif
-        base.Show();
-    }
-
-    internal bool IsHidePreparing => _isHidePreparing;
-
-    private async Task CompleteHideAsync(Compositor compositor, long version)
-    {
-        // 系统恢复窗口会先显示旧缓冲，隐藏前必须完成一帧无悬停高亮的渲染。
-        await Dispatcher.UIThread.AwaitWithPriority(
-            compositor.RequestCompositionBatchCommitAsync().Rendered,
-            DispatcherPriority.Send);
-        if (version != _hideRequestVersion || _isShutdownRequested || _isShutdownPreparing)
-        {
-            return;
-        }
-
         Hide();
-        CancelPendingHide();
     }
 
-    private void CancelPendingHide()
+    private void BeginShutdown(bool shouldShutdownTray)
     {
-        ++_hideRequestVersion;
-        _isHidePreparing = false;
-        Classes.Remove("preparing-hide");
+        if (_isShutdownRequested || _isShutdownPreparing)
+        {
+            return;
+        }
+
+        _shouldShutdownTray = shouldShutdownTray;
+        AppLogger.Info(shouldShutdownTray ? "Application exit requested" : "Desktop UI exit requested");
+        _isShutdownPreparing = true;
+        _ = PrepareAndShutdownAsync();
     }
 
     internal Func<Task>? PrepareShutdownAsync { private get; set; }
@@ -862,7 +811,7 @@ public sealed partial class MainWindow : Window
 
     internal bool IsShutdownPreparing => _isShutdownPreparing;
 
-    internal bool IsShutdownReady => _isShutdownRequested;
+    internal bool ShouldShutdownTray => _shouldShutdownTray;
 
     internal bool CanExitToBackground { get; set; }
 
@@ -901,7 +850,8 @@ public sealed partial class MainWindow : Window
 
     private async Task PrepareAndShutdownAsync()
     {
-        AppLogger.Info("Application exit preparation started");
+        var scope = _shouldShutdownTray ? "Application" : "Desktop UI";
+        AppLogger.Info($"{scope} exit preparation started");
         try
         {
             if (PrepareShutdownAsync is not null)
@@ -914,7 +864,7 @@ public sealed partial class MainWindow : Window
             AppLogger.Warning($"Application exit preparation failed: {exception.Message}");
         }
 
-        AppLogger.Info("Application exit preparation completed");
+        AppLogger.Info($"{scope} exit preparation completed");
         var desktop = Avalonia.Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
         var requiresExplicitShutdown = desktop?.ShutdownMode == ShutdownMode.OnExplicitShutdown;
         _isShutdownRequested = true;
@@ -927,7 +877,6 @@ public sealed partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        CancelPendingHide();
         SetPageLoadingVisible(false);
         CancelPendingPageTransition();
         _hiddenReleaseTimer.Stop();
@@ -935,7 +884,6 @@ public sealed partial class MainWindow : Window
         CloseAccentPicker();
         _visiblePageHost = null;
         ClearPageHostContents();
-        _hibernatedShell = null;
         if (TryGetPageConverter(out var converter))
         {
             converter.ClearCache();
@@ -943,9 +891,6 @@ public sealed partial class MainWindow : Window
 
         DetachViewModel();
         _windowStateService.Dispose();
-#if DEBUG
-        DebugFocus.Dispose();
-#endif
         DataContextChanged -= OnDataContextChanged;
         PropertyChanged -= OnWindowPropertyChanged;
         Opened -= OnOpened;
